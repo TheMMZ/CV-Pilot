@@ -77,3 +77,46 @@ def fill_application(url, profile, pdf_bytes, mapping, submit=False, approved=Fa
         result['state'] = 'uncertain' if result['clicked'] else 'failed'
         result['error'] = str(exc)[:1200]
     return result
+
+def inspect_application(url, allow_local=False, channel=None):
+    """Read form labels without filling fields, uploading files, or submitting."""
+    import re
+    from collections import Counter
+    validate_target(url, allow_local)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel=channel or os.getenv('PLAYWRIGHT_CHANNEL') or ('msedge' if os.name == 'nt' else None), headless=True)
+            try:
+                page = browser.new_page()
+                def guard(route):
+                    try:
+                        if route.request.url.startswith(('http:', 'https:')):
+                            validate_target(route.request.url, allow_local)
+                        route.continue_()
+                    except ValueError:
+                        route.abort()
+                page.route('**/*', guard)
+                page.goto(url, wait_until='domcontentloaded', timeout=30000)
+                controls = page.locator('input,textarea,select').evaluate_all('''elements => elements.filter(e=>!e.disabled && !['hidden','submit','button','reset'].includes(e.type)).map(e=>({
+                    label: (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby')||'').split(/\\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' ').trim() || Array.from(e.labels||[]).map(l=>l.textContent).join(' ')).replace(/\\s+/g,' ').trim(),
+                    type:e.type||e.tagName.toLowerCase(),required:e.required
+                }))''')
+                counts = Counter(c['label'] for c in controls)
+                patterns = {'name': r'full\s*name|your\s*name|nom\s*complet|^name\W*$',
+                            'email': r'e.?mail|courriel', 'phone': r'phone|mobile|téléphone|telephone', 'github': r'github'}
+                candidates = {key: [c for c in controls if c['label'] and counts[c['label']] == 1 and c['type'] in ('text','email','tel','url') and re.search(pattern,c['label'],re.I)] for key,pattern in patterns.items()}
+                fields = {key: items[0]['label'] for key,items in candidates.items() if len(items)==1}
+                resumes = [c['label'] for c in controls if c['type']=='file' and counts[c['label']]==1 and re.search(r'resume|résumé|\bcv\b|curriculum',c['label'],re.I)]
+                submit_selector = 'button[type="submit"],input[type="submit"]'
+                if page.locator(submit_selector).count()!=1:
+                    submit_selector=''
+                mapped = set(fields.values()) | set(resumes[:1])
+                return {'state':'inspected','clicked':False,'url':url,'final_url':page.url,
+                        'mapping':{'fields':fields,'resume_label':resumes[0] if len(resumes)==1 else '',
+                                   'submit_selector':submit_selector,'confirmation_text':''},
+                        'controls':controls,'unmapped_required':[c for c in controls if c['required'] and c['label'] not in mapped],
+                        'note':'Confirm the suggested fields and enter the site’s success message before preparing the form.'}
+            finally:
+                browser.close()
+    except Exception:
+        return {'state':'failed','clicked':False,'error':'Could not inspect the application form. Check the URL and whether the site requires login.'}

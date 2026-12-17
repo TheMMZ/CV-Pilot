@@ -12,7 +12,7 @@ from cvpilot.github import import_repositories
 from cvpilot.matching import analyze, tailor
 from cvpilot.llm import llm_configured, propose, accept_proposal
 from cvpilot.documents import resume_pdf
-from cvpilot.browser_jobs import run_browser_job
+from cvpilot.browser_jobs import run_browser_job, inspect_browser_job
 
 st.set_page_config(page_title='CV Pilot | Application workspace', page_icon='↗', layout='wide')
 st.html('''<style>
@@ -210,6 +210,22 @@ def tracker():
     st.write('Map the form’s exact field labels, prepare a preview, then approve submission. Login, CAPTCHA, custom widgets, and unsupported forms may require manual completion.')
     target_url = application['job'].get('url', '')
     st.write('**Destination:** ' + (target_url or 'No application URL was saved. Create a new version with the application URL.'))
+    if st.button('Inspect application form', disabled=not target_url):
+        with st.spinner('Finding application fields…'):
+            inspection = inspect_browser_job(target_url)
+        if inspection['state'] == 'inspected':
+            st.session_state['mapping-' + application_id] = json.dumps(inspection['mapping'], indent=2)
+            st.session_state['inspection-' + application_id] = inspection
+            st.success('Suggested mapping ready. Check it and enter the confirmation message below.')
+        else:
+            st.error(inspection['error'])
+    inspection = st.session_state.get('inspection-' + application_id)
+    if inspection:
+        st.caption(inspection['note'])
+        if inspection['unmapped_required']:
+            st.warning('Required fields needing manual completion: ' + ', '.join(c['label'] or 'Unlabeled field' for c in inspection['unmapped_required']))
+        with st.expander('Detected form fields'):
+            st.json(inspection['controls'])
     mapping_text = st.text_area('Form mapping (JSON)', json.dumps({'fields': {'name': 'Full name', 'email': 'Email'},
         'resume_label': 'Resume', 'submit_selector': 'button[type="submit"]', 'confirmation_text': 'Thank you for applying'}, indent=2), height=210, key='mapping-' + application_id)
     try:

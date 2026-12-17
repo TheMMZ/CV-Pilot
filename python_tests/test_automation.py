@@ -39,3 +39,15 @@ def test_playwright_preview_and_approved_submission(form_server, profile, job, t
     assert submitted['state'] == 'submitted', submitted
     assert len(submissions) == 1
     assert b'%PDF-' in submissions[0] and profile['email'].encode() in submissions[0]
+
+def test_form_inspection_suggests_mapping_without_submission(form_server):
+    from cvpilot.automation import inspect_application
+    url, submissions = form_server
+    result = inspect_application(url, allow_local=True)
+    assert result['state'] == 'inspected', result
+    assert result['mapping']['fields'] == {'name': 'Full name', 'email': 'Email'}
+    assert result['mapping']['resume_label'] == 'Resume'
+    assert result['mapping']['submit_selector']
+    assert result['mapping']['confirmation_text'] == ''
+    assert result['unmapped_required'] == []
+    assert not submissions

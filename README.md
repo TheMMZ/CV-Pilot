@@ -65,7 +65,7 @@ For private repositories you own, set `GITHUB_TOKEN` in `.env` with read-only me
 2. Paste a job title, company, full description, and application URL.
 3. Review skill matches and missing requirements; generate an optional LLM proposal.
 4. Save a separate CV snapshot for the job. Download the actual PDF, plus a cover letter when generated.
-5. In **Application tracker**, configure the form's exact labels, file input label, submit selector, and unique confirmation message.
+5. In **Application tracker**, click **Inspect application form** to detect recognized field labels and suggest a mapping. Review that mapping and enter the site's unique confirmation message. Required fields that cannot be mapped are listed for manual completion.
 6. Prepare a Playwright preview. This fills the target form and uploads the selected CV but does not click Submit.
 7. Review the preview and CV, then explicitly approve that exact destination and mapping. The submission action clicks Submit and marks the application Applied only when the configured success message becomes visible.
 
@@ -105,7 +105,7 @@ This script reads `data/cv-pilot.sqlite` once, copies its saved profile, GitHub 
 .venv\Scripts\python.exe -m scripts.qa_workspace
 ```
 
-The 13 tests cover skill matching, source preservation, real PDF extraction, GitHub HTTP contracts, the LLM SDK request/response contract, invalid LLM claims, real PostgreSQL snapshots/submission guards, and Playwright form filling plus approved submission against a local fixture.
+The 14 tests cover skill matching, source preservation, real PDF extraction, GitHub HTTP contracts, the LLM SDK request/response contract, invalid LLM claims, real PostgreSQL snapshots/submission guards, and Playwright form filling plus approved submission against a local fixture.
 
 PostgreSQL tests create an isolated temporary schema when `DATABASE_URL` is configured; otherwise that integration test is explicitly skipped. The browser smoke check requires the app running and creates/removes a clearly labeled QA application. A live paid LLM provider is not required for tests and has not been exercised without a configured key/model.
 
